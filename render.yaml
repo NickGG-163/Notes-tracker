@@ -1,0 +1,26 @@
+services:
+  - type: web
+    name: notes-tracker
+    runtime: docker
+    plan: free
+    region: frankfurt
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    envVars:
+      - key: NOTES_DATABASE_URL
+        sync: false
+      - key: NOTES_GROQ_API_KEY
+        sync: false
+      - key: NOTES_TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: NOTES_ALLOWED_TELEGRAM_IDS
+        sync: false
+      - key: NOTES_WEBHOOK_SECRET
+        generateValue: true
+      - key: NOTES_TIMEZONE
+        value: Europe/Moscow
+      - key: NOTES_GROQ_TEXT_MODEL
+        value: openai/gpt-oss-20b
+      - key: NOTES_GROQ_SPEECH_MODEL
+        value: whisper-large-v3-turbo

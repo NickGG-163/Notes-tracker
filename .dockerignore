@@ -1,0 +1,15 @@
+.env
+**/.env
+**/.env.*
+.git
+.tools
+backend/.venv
+backend/src/*.egg-info
+**/__pycache__
+backend/tests
+frontend/node_modules
+frontend/dist
+*.db
+*.db-shm
+*.db-wal
+**/*.tsbuildinfo
