@@ -112,7 +112,7 @@ class TelegramProcessor:
             await self._deliver(job, job["result"], message.chat.id, progress)
             return
         if callback:
-            result = await self._callback(job, callback.data or "")
+            result = await self._callback(job, callback.data or "", message.chat.id)
         elif message.text == "/start":
             keyboard = self._open_button()
             await self.bot.send_message(message.chat.id,
@@ -175,9 +175,14 @@ class TelegramProcessor:
                 source_id = conversation.pending_source_id
             previous_ids = conversation.last_record_ids if conversation else []
             reference_id = str(reference.record_id) if reference else None
+        from notes_tracker.application.reminders import apply_reminder
+        async with self.store.sessions() as session, session.begin():
+            reminder_context = await apply_reminder(session, Action(op="list_reminders"),
+                                                    message.chat.id, "context")
         projects = await self.store.list_projects()
         recent = await self.store.list_records(SearchFilter(status="all", limit=15))
         context = {
+            "reminders": reminder_context,
             "projects": [{"id": str(p.id), "name": p.name, "description": p.description[:120], "parent_id": str(p.parent_id) if p.parent_id else None} for p in projects[:30]],
             "recent_records": [{"id": str(r.id), "title": r.title, "kind": r.kind, "project_id": str(r.project_id) if r.project_id else None} for r in recent],
             "numbered_records": [{"number": i + 1, "record_id": value} for i, value in enumerate(previous_ids)],
@@ -216,7 +221,7 @@ class TelegramProcessor:
             raise UserError("Получилось больше 100 действий. Раздели материал на несколько запросов.")
         plan = Plan(actions=actions, message=plans[-1].get("message", "") if plans else "")
         try:
-            result = await self.tracker.apply(plan, f"telegram:{job['id']}", source_id=source_id)
+            result = await self.tracker.apply(plan, f"telegram:{job['id']}", source_id=source_id, chat_id=message.chat.id)
         except ClarificationRequired as error:
             return {"clarification": [r.model_dump(mode="json") for r in error.candidates],
                     "pending_plan": plan.model_dump(mode="json", exclude_unset=True),
@@ -232,7 +237,7 @@ class TelegramProcessor:
                 conversation.last_record_ids = list(dict.fromkeys(r["id"] for r in result["records"]))
         return result
 
-    async def _callback(self, job, data):
+    async def _callback(self, job, data, chat_id=None):
         try:
             parts = data.split(":")
             if parts[0] == "c":
@@ -245,7 +250,7 @@ class TelegramProcessor:
                 source_id = original.result.get("source_id")
                 return await self.tracker.apply(Plan.model_validate(original.result["pending_plan"]),
                     f"telegram:{original.id}", source_id=UUID(source_id) if source_id else None,
-                    forced_id=chosen, forced_action_index=original.result.get("pending_index", 0))
+                    forced_id=chosen, forced_action_index=original.result.get("pending_index", 0), chat_id=chat_id)
             record_id = UUID(parts[1])
             operations = {"delete": Action(op="delete_record", record_id=record_id),
                           "undo": Action(op="restore_record", record_id=record_id),
@@ -270,10 +275,25 @@ class TelegramProcessor:
         elif all(op == "list_records" for op in ops):
             summary = f"Вот список — записей: {len(records)}." if records else "Подходящих задач и заметок нет."
         else:
-            summary = f"Готово. Обработано записей: {len(records)}."
+            summary = f"Готово. Обработано записей: {len(records)}." if records else "Готово."
             if result.get("projects"):
                 summary += "\nПроекты: " + ", ".join(p["name"] for p in result["projects"])
         sections = [summary]
+        for reminder in result.get("reminders", []):
+            lines = [reminder["text"]]
+            if reminder.get("due_at"):
+                from datetime import datetime
+                from zoneinfo import ZoneInfo
+                when = datetime.fromisoformat(reminder["due_at"]).astimezone(ZoneInfo(self.settings.timezone))
+                lines.append(when.strftime("%d.%m.%Y в %H:%M") + " · " + self.settings.timezone)
+            if "daily_time" in reminder:
+                lines.append("Ежедневная сводка: " + (reminder["daily_time"] or "выключена"))
+                lines.append("Недельный обзор по понедельникам: " + (reminder["weekly_time"] or "выключен"))
+                if reminder.get("paused_until"):
+                    lines.append("Пауза до: " + reminder["paused_until"])
+                for item in reminder.get("scheduled", []):
+                    lines.append(item["due_at"] + " · " + (item["message"] or "Задачи") + " · ID " + item["id"])
+            sections.append("\n".join(lines))
         for index, record in enumerate(records, 1):
             prefix = "Удалено · " if record.get("deleted_at") else ""
             sections.append(f"{index}. {prefix}{card(record, projects)}")

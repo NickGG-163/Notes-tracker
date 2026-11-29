@@ -98,3 +98,27 @@ class TelegramReferenceRow(Base):
     chat_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     message_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     record_id: Mapped[UUID] = mapped_column(ForeignKey("nt_records.id"))
+
+
+class ReminderSettingsRow(Base):
+    __tablename__ = "nt_reminder_settings"
+    chat_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    daily_time: Mapped[str] = mapped_column(String(5), default="09:00")
+    weekly_time: Mapped[str] = mapped_column(String(5), default="18:00")
+    daily_enabled: Mapped[bool] = mapped_column(default=True)
+    weekly_enabled: Mapped[bool] = mapped_column(default=True)
+    paused_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    daily_sent: Mapped[date | None] = mapped_column()
+    weekly_sent: Mapped[date | None] = mapped_column()
+
+
+class ReminderRow(Base):
+    __tablename__ = "nt_reminders"
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    chat_id: Mapped[int] = mapped_column(BigInteger, index=True)
+    request_key: Mapped[str] = mapped_column(String(220), unique=True)
+    due_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    record_ids: Mapped[list] = mapped_column(JSON, default=list)
+    message: Mapped[str] = mapped_column(Text, default="")
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    cancelled: Mapped[bool] = mapped_column(default=False)

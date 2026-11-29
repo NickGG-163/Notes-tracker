@@ -68,7 +68,7 @@ class Tracker:
         return rows[0]
 
     async def apply(self, plan: Plan, request_key: str, source_id: UUID | None = None,
-                    forced_id: UUID | None = None, forced_action_index: int | None = None) -> dict:
+                    forced_id: UUID | None = None, forced_action_index: int | None = None, chat_id: int | None = None) -> dict:
         if not request_key or len(request_key) > 200:
             raise UserError("Некорректный идентификатор запроса.")
         try:
@@ -82,6 +82,14 @@ class Tracker:
                 result = {"message": plan.message, "records": [], "projects": [], "deleted_ids": [], "operations": []}
                 for index, action in enumerate(plan.actions):
                     try:
+                        if action.op in {"create_reminder", "update_reminder", "update_reminder_settings", "list_reminders", "cancel_reminder"}:
+                            if chat_id is None:
+                                raise UserError("Управляй напоминаниями через личный чат с ботом.")
+                            from notes_tracker.application.reminders import apply_reminder
+                            result.setdefault("reminders", []).append(await apply_reminder(
+                                session, action, chat_id, request_key + ":" + str(index)))
+                            result["operations"].append(action.op)
+                            continue
                         await self._apply_action(session, action, result, source_id,
                                                  forced_id if index == forced_action_index else None)
                     except ClarificationRequired as error:

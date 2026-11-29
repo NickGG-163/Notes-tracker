@@ -1,0 +1,23 @@
+name: Reminder scheduler
+on:
+  schedule:
+    - cron: "7,17,27,37,47,57 * * * *"
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: reminder-scheduler
+  cancel-in-progress: false
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Deliver due reminders
+        env:
+          SCHEDULER_SECRET: ${{ secrets.NOTES_SCHEDULER_SECRET }}
+          REMINDERS_URL: https://notes-tracker-mmyl.onrender.com/internal/reminders/tick
+        run: |
+          test -n "$SCHEDULER_SECRET"
+          curl --fail --silent --show-error --max-time 180 \
+            --retry 2 --retry-delay 10 --retry-all-errors \
+            -X POST -H "Authorization: Bearer $SCHEDULER_SECRET" "$REMINDERS_URL"

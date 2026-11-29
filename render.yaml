@@ -16,6 +16,8 @@ services:
         sync: false
       - key: NOTES_ALLOWED_TELEGRAM_IDS
         sync: false
+      - key: NOTES_SCHEDULER_SECRET
+        generateValue: true
       - key: NOTES_WEBHOOK_SECRET
         generateValue: true
       - key: NOTES_TIMEZONE

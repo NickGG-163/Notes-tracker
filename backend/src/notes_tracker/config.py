@@ -31,6 +31,7 @@ class Settings(BaseSettings):
     groq_speech_model: str = "whisper-large-v3-turbo"
     public_base_url: str = ""
     webhook_secret: SecretStr | None = None
+    scheduler_secret: SecretStr | None = None
     dev_api_token: SecretStr | None = None
     max_file_bytes: int = Field(default=10 * 1024 * 1024, ge=1, le=20 * 1024 * 1024)
     max_document_chars: int = Field(default=200_000, ge=1)
@@ -55,7 +56,7 @@ class Settings(BaseSettings):
 
     @field_validator(
         "database_url", "groq_api_key", "telegram_bot_token", "webhook_secret",
-        "dev_api_token", mode="before"
+        "dev_api_token", "scheduler_secret", mode="before"
     )
     @classmethod
     def empty_value_is_unconfigured(cls, value: object) -> object:

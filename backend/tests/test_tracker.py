@@ -194,7 +194,7 @@ class AuthAndFilesTests(unittest.TestCase):
                 command.upgrade(config, 'head')
                 from sqlalchemy import inspect
                 self.assertIn('nt_conversations', inspect(connection).get_table_names())
-                self.assertEqual(len(inspect(connection).get_table_names()), 9)
+                self.assertEqual(len(inspect(connection).get_table_names()), 11)
             engine.dispose()
 
 

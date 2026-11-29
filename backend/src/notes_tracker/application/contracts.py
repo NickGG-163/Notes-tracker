@@ -1,6 +1,6 @@
 """Проверяемые входные данные API и AI-планов."""
 
-from datetime import date
+from datetime import date, datetime
 from typing import Literal
 from uuid import UUID
 
@@ -75,8 +75,22 @@ class SearchFilter(InputModel):
     offset: int = Field(default=0, ge=0, le=100_000)
 
 
+class ReminderInput(InputModel):
+    due_at: datetime | None = None
+    record_ids: list[UUID] = Field(default_factory=list, max_length=100)
+    message: str = Field(default="", max_length=1000)
+    daily_time: str | None = Field(default=None, pattern=r"^(?:[01][0-9]|2[0-3]):[0-5][0-9]$")
+    weekly_time: str | None = Field(default=None, pattern=r"^(?:[01][0-9]|2[0-3]):[0-5][0-9]$")
+    daily_enabled: bool | None = None
+    weekly_enabled: bool | None = None
+    paused_until: datetime | None = None
+    reminder_id: UUID | None = None
+
+
 class Action(InputModel):
+    reminder: ReminderInput | None = None
     op: Literal[
+        "create_reminder", "update_reminder", "update_reminder_settings", "list_reminders", "cancel_reminder",
         "create_project", "update_project", "create_record", "update_record",
         "delete_record", "restore_record", "list_records", "attach_source", "detach_source",
     ]

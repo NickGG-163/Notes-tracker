@@ -89,6 +89,17 @@ def create_app(settings: Settings | None = None, store: Store | None = None,
         logger.warning("Request failed: %s", type(error).__name__)
         return JSONResponse({"detail": "Не удалось выполнить действие. Повтори позже."}, status_code=500)
 
+    @app.post("/internal/reminders/tick")
+    async def reminders_tick(request: Request):
+        secret = settings.scheduler_secret
+        received = request.headers.get("authorization", "")
+        if secret is None or not hmac.compare_digest("Bearer " + secret.get_secret_value(), received):
+            raise HTTPException(403, "Scheduler access denied")
+        if app.state.store is None or app.state.bot is None:
+            raise HTTPException(503, "Reminders not configured")
+        from notes_tracker.application.reminders import tick
+        return {"sent": await tick(app.state.store, app.state.bot, settings)}
+
     @app.post("/telegram/webhook")
     async def webhook(request: Request, background_tasks: BackgroundTasks):
         secret = settings.webhook_secret
