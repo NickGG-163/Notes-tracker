@@ -29,7 +29,7 @@ async def main():
     key = values.get("NOTES_CRON_JOB_API_KEY") or values.get("CRON_JOB_API_KEY")
     if not key:
         raise SystemExit("Add NOTES_CRON_JOB_API_KEY or CRON_JOB_API_KEY to the project .env")
-    github_key = values.get("NOTES_GITHUB_SCHEDULER_TOKEN")
+    github_key = values.get("NOTES_GITHUB_SCHEDULER_TOKEN") or values.get("GITHUB_FINE_GRAINE_TOKEN")
     if args.operation == "configure" and not github_key:
         raise SystemExit("Add NOTES_GITHUB_SCHEDULER_TOKEN with Actions write access for Notes-tracker")
     async with httpx.AsyncClient(base_url=API_URL, headers={"Authorization": "Bearer " + key}, timeout=30) as client:

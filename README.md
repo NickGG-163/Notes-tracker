@@ -152,16 +152,16 @@ npm run build --prefix frontend
 «Какие напоминания включены?». Сводки обновляют нумерацию последнего списка.
 
 Проверка cron-job.org обнаружила, что прямые обращения к спящему Render
-получали Bad Gateway/no-deploy и не доставляли напоминание. Экспериментальные
-задания приостановлены. Автоматическая отправка при спящем сервисе пока не подтверждена.
+получали Bad Gateway/no-deploy и не доставляли напоминание. Прямое задание пробуждения приостановлено. Проверка альтернативной схемы описана ниже.
 
-Подготовлен альтернативный запуск: cron-job.org вызывает GitHub workflow_dispatch,
+Настроен альтернативный запуск: cron-job.org вызывает GitHub workflow_dispatch,
 а GitHub Actions обращается к Render с ожиданием до трёх минут и повторами.
 Автоматическое расписание самого GitHub Actions исключено из этой схемы.
 Для настройки добавьте в локальный .env:
 
 - CRON_JOB_API_KEY или NOTES_CRON_JOB_API_KEY — API-ключ cron-job.org.
-- NOTES_GITHUB_SCHEDULER_TOKEN — fine-grained GitHub token только для Notes-tracker,
+- NOTES_GITHUB_SCHEDULER_TOKEN (также поддерживается GITHUB_FINE_GRAINE_TOKEN) —
+  fine-grained GitHub token только для Notes-tracker,
   с Repository permission Actions: Read and write.
 
 NOTES_SCHEDULER_SECRET остаётся в Render и GitHub Actions secrets.
@@ -172,7 +172,9 @@ NOTES_SCHEDULER_SECRET остаётся в Render и GitHub Actions secrets.
 
 configure обновляет существующее задание по названию, переключая его адрес
 на GitHub API. status выводит последние HTTP-результаты без секретов.
-Новая схема требует отдельной проверки отправки после сна Render.
+Новая схема проверена 29.11.2026: cron-job.org автоматически запустил workflow в 20:05 МСК,
+workflow завершился успешно, тестовое напоминание отправлено в 20:06:14 МСК.
+В ходе проверки ручных запросов к Render не было. Постоянный интервал — пять минут.
 
 База блокирует параллельные проверки и хранит отметки отправки. При обрыве связи
 после приёма сообщения Telegram, но до фиксации транзакции возможен дубль.
