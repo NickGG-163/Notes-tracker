@@ -5,6 +5,9 @@ from datetime import datetime, timedelta, timezone
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
+import asyncio
+import logging
+
 import httpx
 from sqlalchemy import or_, select, text
 from sqlalchemy.exc import IntegrityError
@@ -75,13 +78,14 @@ async def apply_reminder(session, action, chat_id, request_key):
         row.due_at = aware(data.due_at)
         return {"text": "Напоминание перенесено.", "due_at": row.due_at.isoformat()}
     rows = await session.scalars(select(ReminderRow).where(
-        ReminderRow.chat_id == chat_id, ReminderRow.sent_at.is_(None), ReminderRow.cancelled.is_(False)))
+        ReminderRow.chat_id == chat_id).order_by(ReminderRow.due_at.desc()).limit(20))
     return {
         "text": "Твои напоминания",
         "daily_time": prefs.daily_time if prefs.daily_enabled else None,
         "weekly_time": prefs.weekly_time if prefs.weekly_enabled else None,
         "paused_until": prefs.paused_until.isoformat() if prefs.paused_until else None,
-        "scheduled": [{"id": str(r.id), "due_at": r.due_at.isoformat(), "message": r.message} for r in rows],
+        "scheduled": [{"id": str(r.id), "due_at": r.due_at.isoformat(), "message": r.message, "sent_at": r.sent_at.isoformat() if r.sent_at else None,
+                       "cancelled": r.cancelled} for r in rows],
     }
 
 
@@ -185,3 +189,15 @@ async def tick(store, bot, settings, now=None):
                     sent += 1
                 reminder.sent_at = now
     return sent
+
+
+async def run_reminders(store, bot, settings):
+    """Local timer complements external wakeups while the service is running."""
+    while True:
+        try:
+            await tick(store, bot, settings)
+        except asyncio.CancelledError:
+            raise
+        except Exception as error:
+            logging.getLogger(__name__).warning("Reminder timer failed: %s", type(error).__name__)
+        await asyncio.sleep(60)

@@ -294,7 +294,8 @@ class TelegramProcessor:
                 if reminder.get("paused_until"):
                     lines.append("Пауза до: " + reminder["paused_until"])
                 for item in reminder.get("scheduled", []):
-                    lines.append(item["due_at"] + " · " + (item["message"] or "Задачи") + " · ID " + item["id"])
+                    status = "Отменено" if item.get("cancelled") else ("Отправлено " + item["sent_at"] if item.get("sent_at") else "Ожидает отправки")
+                    lines.append(item["due_at"] + " · " + (item["message"] or "Задачи") + " · " + status + " · ID " + item["id"])
             sections.extend(escaped_sections("\n".join(lines)))
         for index, record in enumerate(records, 1):
             sections.append(formatted_record(record, index, projects.get(record.get("project_id"), "Входящие"),

@@ -36,6 +36,7 @@ def create_app(settings: Settings | None = None, store: Store | None = None,
     async def lifespan(app):
         engine = None
         worker = None
+        reminder_worker = None
         try:
             if app.state.store is None and settings.database_url:
                 if migrate:
@@ -59,8 +60,14 @@ def create_app(settings: Settings | None = None, store: Store | None = None,
                 if app.state.jobs is not None and start_worker:
                     processor = TelegramProcessor(settings, app.state.store, app.state.jobs, app.state.bot)
                     worker = asyncio.create_task(run_worker(processor, app.state.jobs, app.state.wakeup))
+                    from notes_tracker.application.reminders import run_reminders
+                    reminder_worker = asyncio.create_task(run_reminders(app.state.store, app.state.bot, settings))
             yield
         finally:
+            if reminder_worker:
+                reminder_worker.cancel()
+                with suppress(asyncio.CancelledError):
+                    await reminder_worker
             if worker:
                 worker.cancel()
                 with suppress(asyncio.CancelledError):
