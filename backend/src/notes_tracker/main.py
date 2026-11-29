@@ -2,6 +2,7 @@
 
 import asyncio
 import hmac
+import json
 import logging
 import os
 from contextlib import asynccontextmanager, suppress
@@ -103,7 +104,7 @@ def create_app(settings: Settings | None = None, store: Store | None = None,
             update = Update.model_validate_json(raw)
         except ValueError:
             raise HTTPException(400, "Invalid Telegram update") from None
-        await app.state.jobs.enqueue(update.model_dump(mode="json", exclude_none=True))
+        await app.state.jobs.enqueue(json.loads(raw))
         app.state.wakeup.set()
         if update.callback_query and app.state.bot:
             async def acknowledge():
