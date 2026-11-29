@@ -1,5 +1,7 @@
 """Настройки из окружения и .env в корне проекта или backend."""
 
+import hashlib
+import re
 from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -60,3 +62,13 @@ class Settings(BaseSettings):
         if isinstance(value, str):
             return value.strip() or None
         return value
+
+    @field_validator("webhook_secret")
+    @classmethod
+    def telegram_compatible_secret(cls, value: SecretStr | None) -> SecretStr | None:
+        if value is None:
+            return None
+        raw = value.get_secret_value()
+        if re.fullmatch(r"[A-Za-z0-9_-]{1,256}", raw):
+            return value
+        return SecretStr(hashlib.sha256(raw.encode()).hexdigest())
