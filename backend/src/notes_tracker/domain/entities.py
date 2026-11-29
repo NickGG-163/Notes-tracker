@@ -4,7 +4,7 @@ from datetime import date, datetime
 from enum import StrEnum
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class RecordKind(StrEnum):
@@ -58,6 +58,13 @@ class Record(BaseModel):
     deleted_at: datetime | None
     version: int
     sources: list[Source] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def normalize_task_title(self):
+        if self.kind == RecordKind.TASK:
+            from notes_tracker.domain.presentation import title_case
+            self.title = title_case(self.title)
+        return self
 
 
 class UserError(Exception):

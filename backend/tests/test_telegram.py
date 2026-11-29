@@ -88,8 +88,8 @@ class TelegramTests(unittest.IsolatedAsyncioTestCase):
             await self.processor.process(job)
             await self.jobs.finish(job["id"])
         self.assertEqual(len(self.bot.messages), 1)
-        self.assertIn("1. Первая", self.bot.messages[0]["text"])
-        self.assertIn("2. Вторая", self.bot.messages[0]["text"])
+        self.assertIn("1. 🟡 Первая", self.bot.messages[0]["text"])
+        self.assertIn("2. 🟡 Вторая", self.bot.messages[0]["text"])
         self.assertIsNone(self.bot.messages[0].get("reply_markup"))
         ai, replacement = self.ai(Plan(actions=[Action(op="list_records")]))
         with replacement:

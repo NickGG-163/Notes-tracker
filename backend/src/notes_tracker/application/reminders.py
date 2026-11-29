@@ -1,5 +1,6 @@
 """Reminder commands and scheduled delivery in the user's timezone."""
 
+from html import escape
 from datetime import datetime, timedelta, timezone
 from uuid import UUID
 from zoneinfo import ZoneInfo
@@ -101,12 +102,16 @@ async def weather_moscow():
 
 
 async def send_records(session, bot, chat_id, heading, rows, footer=""):
-    parts = [heading]
-    if rows:
-        parts += [f"{i}. {r.title}" + (f" · срок {r.deadline}" if r.deadline else "")
-                  for i, r in enumerate(rows, 1)]
+    from notes_tracker.interfaces.formatting import formatted_record
+    from notes_tracker.infrastructure.models import ProjectRow
+    projects = {r.id: r.name for r in await session.scalars(select(ProjectRow))}
+    parts = [escape(heading)]
+    parts += [formatted_record({
+        "title": r.title, "kind": r.kind, "priority": r.priority, "status": r.status,
+        "planned_date": r.planned_date, "deadline": r.deadline,
+    }, i, projects.get(r.project_id, "Входящие")) for i, r in enumerate(rows, 1)]
     if footer:
-        parts.append(footer)
+        parts.append(escape(footer))
     chunks, current = [], ""
     for part in parts:
         # Titles are limited to 500 chars, so a single item always fits.
@@ -117,7 +122,7 @@ async def send_records(session, bot, chat_id, heading, rows, footer=""):
     if current:
         chunks.append(current)
     for chunk in chunks:
-        await bot.send_message(chat_id, chunk)
+        await bot.send_message(chat_id, chunk, parse_mode="HTML")
     conversation = await session.get(ConversationRow, chat_id)
     if conversation is None:
         conversation = ConversationRow(chat_id=chat_id)

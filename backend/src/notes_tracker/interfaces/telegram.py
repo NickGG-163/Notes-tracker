@@ -3,6 +3,8 @@
 import asyncio
 import json
 import logging
+from datetime import datetime
+from zoneinfo import ZoneInfo
 from base64 import urlsafe_b64decode, urlsafe_b64encode
 from io import BytesIO
 from uuid import UUID
@@ -20,6 +22,8 @@ from notes_tracker.infrastructure.files import document_chunks, extract_text
 from notes_tracker.infrastructure.models import (
     ConversationRow, SourceRow, TelegramReferenceRow,
 )
+
+from notes_tracker.interfaces.formatting import escaped_sections, formatted_record
 
 logger = logging.getLogger(__name__)
 STATUS = {"todo": "К выполнению", "in_progress": "В работе", "done": "Выполнена"}
@@ -278,12 +282,10 @@ class TelegramProcessor:
             summary = f"Готово. Обработано записей: {len(records)}." if records else "Готово."
             if result.get("projects"):
                 summary += "\nПроекты: " + ", ".join(p["name"] for p in result["projects"])
-        sections = [summary]
+        sections = escaped_sections(summary)
         for reminder in result.get("reminders", []):
             lines = [reminder["text"]]
             if reminder.get("due_at"):
-                from datetime import datetime
-                from zoneinfo import ZoneInfo
                 when = datetime.fromisoformat(reminder["due_at"]).astimezone(ZoneInfo(self.settings.timezone))
                 lines.append(when.strftime("%d.%m.%Y в %H:%M") + " · " + self.settings.timezone)
             if "daily_time" in reminder:
@@ -293,32 +295,24 @@ class TelegramProcessor:
                     lines.append("Пауза до: " + reminder["paused_until"])
                 for item in reminder.get("scheduled", []):
                     lines.append(item["due_at"] + " · " + (item["message"] or "Задачи") + " · ID " + item["id"])
-            sections.append("\n".join(lines))
+            sections.extend(escaped_sections("\n".join(lines)))
         for index, record in enumerate(records, 1):
-            prefix = "Удалено · " if record.get("deleted_at") else ""
-            sections.append(f"{index}. {prefix}{card(record, projects)}")
-        # Telegram limits one message to 4096 characters. Split only when needed.
+            sections.append(formatted_record(record, index, projects.get(record.get("project_id"), "Входящие"),
+                                             datetime.now(ZoneInfo(self.settings.timezone)).date()))
+        # Keep HTML elements intact when splitting at Telegram's message limit.
         chunks = []
         current = ""
         for section in sections:
-            remaining = section
-            while remaining:
-                space = 4000 - len(current) - (2 if current else 0)
-                if space <= 0:
-                    chunks.append(current)
-                    current = ""
-                    continue
-                part, remaining = remaining[:space], remaining[space:]
-                current += ("\n\n" if current else "") + part
-                if remaining:
-                    chunks.append(current)
-                    current = ""
+            if len(current) + len(section) + 2 > 4000 and current:
+                chunks.append(current)
+                current = ""
+            current += ("\n\n" if current else "") + section
         if current:
             chunks.append(current)
         for index, text in enumerate(chunks):
             if index < progress.get("report_chunks_sent", 0):
                 continue
-            sent = await self.bot.send_message(chat_id, text)
+            sent = await self.bot.send_message(chat_id, text, parse_mode="HTML")
             if len(records) == 1:
                 async with self.store.sessions() as session, session.begin():
                     session.add(TelegramReferenceRow(chat_id=chat_id, message_id=sent.message_id,

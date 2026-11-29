@@ -7,6 +7,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 
 from notes_tracker.application.contracts import Action, Plan, RecordCreate, SearchFilter
+from notes_tracker.domain.presentation import title_case
 from notes_tracker.domain.entities import ClarificationRequired, Project, Record, UserError
 from notes_tracker.infrastructure.models import (
     ProjectRow, RecordRow, RecordSourceRow, RequestRow, SourceRow, utcnow,
@@ -161,7 +162,7 @@ class Tracker:
             project = await self._project(session, project_id=data.project_id, name=data.project_name)
             task = data.kind == "task"
             row = RecordRow(
-                kind=data.kind, title=data.title.strip(), body=data.body,
+                kind=data.kind, title=title_case(data.title) if task else data.title.strip(), body=data.body,
                 project_id=project.id if project else None,
                 status=data.status if task else None, priority=data.priority if task else None,
                 planned_date=data.planned_date if task else None, deadline=data.deadline if task else None,
@@ -186,7 +187,7 @@ class Tracker:
                     raise UserError("Статус, приоритет и сроки относятся к задачам.")
                 for field, value in changes.items():
                     if field == "title":
-                        value = value.strip()
+                        value = title_case(value) if row.kind == "task" else value.strip()
                         if not value:
                             raise UserError("Заголовок не может быть пустым.")
                     setattr(row, field, value)

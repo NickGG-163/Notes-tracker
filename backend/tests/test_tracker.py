@@ -62,6 +62,12 @@ class TrackerTests(unittest.IsolatedAsyncioTestCase):
         await apply(Action(op="update_project", project_id=child["id"], project_changes=ProjectPatch(parent_id=None)))
         self.assertEqual(await self.store.list_records(SearchFilter(project_id=root["id"])), [])
 
+    async def test_task_title_capitalization_preserves_rest(self):
+        record = await self.create()
+        result = await self.tracker.apply(Plan(actions=[Action(
+            op="update_record", record_id=record["id"], changes=RecordPatch(title="  изучить PostgreSQL API"))]), str(uuid4()))
+        self.assertEqual(result["records"][0]["title"], "Изучить PostgreSQL API")
+
     async def test_idempotency_and_optional_project(self):
         plan = Plan(actions=[Action(op='create_record', record=RecordCreate(kind='task', title='Тест'))])
         first = await self.tracker.apply(plan, 'one-request')
