@@ -180,6 +180,7 @@ class TelegramProcessor:
         context = {
             "projects": [{"id": str(p.id), "name": p.name, "description": p.description[:120], "parent_id": str(p.parent_id) if p.parent_id else None} for p in projects[:30]],
             "recent_records": [{"id": str(r.id), "title": r.title, "kind": r.kind, "project_id": str(r.project_id) if r.project_id else None} for r in recent],
+            "numbered_records": [{"number": i + 1, "record_id": value} for i, value in enumerate(previous_ids)],
             "previous_list_ids": previous_ids, "reference_record_id": reference_id,
         }
         source = await self.store.get_source(source_id) if source_id else None
@@ -227,7 +228,8 @@ class TelegramProcessor:
                 conversation = ConversationRow(chat_id=message.chat.id)
                 session.add(conversation)
             conversation.pending_source_id = None
-            conversation.last_record_ids = [r["id"] for r in result["records"]]
+            if result["records"] or "list_records" in result.get("operations", []):
+                conversation.last_record_ids = list(dict.fromkeys(r["id"] for r in result["records"]))
         return result
 
     async def _callback(self, job, data):
@@ -261,41 +263,49 @@ class TelegramProcessor:
             await self.bot.send_message(chat_id, "Найдено несколько записей. Какую изменить?", reply_markup=keyboard)
             return
         projects = {str(p.id): p.name for p in await self.store.list_projects()}
-        records = result.get("records", [])
-        for index, record in enumerate(records):
-            if index < progress.get("delivered", 0):
+        records = list({r["id"]: r for r in result.get("records", [])}.values())
+        ops = result.get("operations", [])
+        if not ops:
+            summary = result.get("message") or "Уточни, что нужно сделать."
+        elif all(op == "list_records" for op in ops):
+            summary = f"Вот список — записей: {len(records)}." if records else "Подходящих задач и заметок нет."
+        else:
+            summary = f"Готово. Обработано записей: {len(records)}."
+            if result.get("projects"):
+                summary += "\nПроекты: " + ", ".join(p["name"] for p in result["projects"])
+        sections = [summary]
+        for index, record in enumerate(records, 1):
+            prefix = "Удалено · " if record.get("deleted_at") else ""
+            sections.append(f"{index}. {prefix}{card(record, projects)}")
+        # Telegram limits one message to 4096 characters. Split only when needed.
+        chunks = []
+        current = ""
+        for section in sections:
+            remaining = section
+            while remaining:
+                space = 4000 - len(current) - (2 if current else 0)
+                if space <= 0:
+                    chunks.append(current)
+                    current = ""
+                    continue
+                part, remaining = remaining[:space], remaining[space:]
+                current += ("\n\n" if current else "") + part
+                if remaining:
+                    chunks.append(current)
+                    current = ""
+        if current:
+            chunks.append(current)
+        for index, text in enumerate(chunks):
+            if index < progress.get("report_chunks_sent", 0):
                 continue
-            record_id = UUID(record["id"]).hex
-            if record.get("deleted_at"):
-                text = "Удалено: " + record["title"]
-                buttons = [InlineKeyboardButton(text="Отменить удаление", callback_data=f"undo:{record_id}")]
-            else:
-                text = card(record, projects)
-                buttons = [InlineKeyboardButton(text="Удалить", callback_data=f"delete:{record_id}")]
-                if record["kind"] == "task":
-                    done = record["status"] == "done"
-                    buttons.insert(0, InlineKeyboardButton(text="Вернуть в работу" if done else "Выполнено",
-                        callback_data=f"{'reopen' if done else 'done'}:{record_id}"))
-            sent = await self.bot.send_message(chat_id, text, reply_markup=InlineKeyboardMarkup(inline_keyboard=[buttons]))
-            async with self.store.sessions() as session, session.begin():
-                session.add(TelegramReferenceRow(chat_id=chat_id, message_id=sent.message_id, record_id=UUID(record["id"])))
-            progress["delivered"] = index + 1
+            sent = await self.bot.send_message(chat_id, text)
+            if len(records) == 1:
+                async with self.store.sessions() as session, session.begin():
+                    session.add(TelegramReferenceRow(chat_id=chat_id, message_id=sent.message_id,
+                                                    record_id=UUID(records[0]["id"])))
+            progress["report_chunks_sent"] = index + 1
             await self.jobs.save_progress(job["id"], progress)
-            if len(records) > 1:
-                await asyncio.sleep(1.05)
-        if not progress.get("summary_sent"):
-            ops = result.get("operations", [])
-            if not ops:
-                summary = result.get("message") or "Не нашёл действий в запросе. Уточни, что нужно сделать."
-            elif all(op == "list_records" for op in ops):
-                summary = f"Найдено записей: {len(records)}." if records else "Подходящих задач и заметок нет."
-            else:
-                summary = f"Готово. Обработано записей: {len(records)}."
-                if result.get("projects"):
-                    summary += " Проекты: " + ", ".join(p["name"] for p in result["projects"])
-            await self.bot.send_message(chat_id, summary[:4000], reply_markup=self._open_button())
-            progress["summary_sent"] = True
-            await self.jobs.save_progress(job["id"], progress)
+        progress["summary_sent"] = True
 
 
 async def run_worker(processor: TelegramProcessor, jobs, wakeup: asyncio.Event):

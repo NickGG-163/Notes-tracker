@@ -79,6 +79,28 @@ class TelegramTests(unittest.IsolatedAsyncioTestCase):
                                close=AsyncMock())
         return mock, patch("notes_tracker.interfaces.telegram.GroqAI", return_value=mock)
 
+    async def test_combined_report_and_numbered_context(self):
+        plan = Plan(actions=[Action(op="create_record", record=RecordCreate(kind="task", title=title))
+                             for title in ["Первая", "Вторая"]])
+        ai, replacement = self.ai(plan)
+        with replacement:
+            job = await self.enqueue(text="Создай две задачи")
+            await self.processor.process(job)
+            await self.jobs.finish(job["id"])
+        self.assertEqual(len(self.bot.messages), 1)
+        self.assertIn("1. Первая", self.bot.messages[0]["text"])
+        self.assertIn("2. Вторая", self.bot.messages[0]["text"])
+        self.assertIsNone(self.bot.messages[0].get("reply_markup"))
+        ai, replacement = self.ai(Plan(actions=[Action(op="list_records")]))
+        with replacement:
+            for _ in range(2):
+                job = await self.enqueue(text="Покажи задачи")
+                await self.processor.process(job)
+                await self.jobs.finish(job["id"])
+        self.assertEqual(len(self.bot.messages), 3)
+        context = ai.plan.call_args.args[1]
+        self.assertEqual([r["number"] for r in context["numbered_records"]], [1, 2])
+
     async def test_two_accounts_share_records_and_unknown_account_is_denied(self):
         ai, replacement = self.ai(Plan(actions=[Action(op="create_record", record=RecordCreate(kind="task", title="Общая задача"))]))
         with replacement:
