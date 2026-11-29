@@ -13,20 +13,21 @@ def formatted_record(record, number, project_name=None, today=None):
     task = record["kind"] == "task"
     title = title_case(record["title"]) if task else record["title"].strip()
     icon, priority = PRIORITY.get(record.get("priority"), PRIORITY["medium"])
-    marker = icon if task else "📝"
+    marker = "" if task else "📝 "
     if record.get("deleted_at"):
-        marker = "🗑"
-    lines = [f"<b>{number}. {marker} {escape(title[:500])}</b>"]
+        marker = "🗑 "
+    lines = [f"<b>{number}. {marker}{escape(title[:500])}</b>"]
     if project_name:
         lines.append(escape(project_name[:60]))
     if task:
-        lines.append(f"{STATUS.get(record.get('status'), '')} · приоритет {priority}")
+        lines.append(STATUS.get(record.get("status"), ""))
         for key, label in (("planned_date", "Заняться"), ("deadline", "Крайний срок")):
             value = record.get(key)
             if value:
                 day = date.fromisoformat(str(value))
                 suffix = " · ⚠️ просрочено" if key == "deadline" and today and day < today and record.get("status") != "done" else ""
                 lines.append(f"📅 {label}: {day:%d.%m.%Y}{suffix}")
+        lines.append(f"{icon} Приоритет: {priority}")
     return "\n".join(lines)
 
 

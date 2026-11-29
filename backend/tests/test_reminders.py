@@ -65,7 +65,7 @@ class ReminderTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(await tick(self.store, self.bot, self.settings, moment), 0)
         content = self.bot.send_message.call_args.args[1]
         self.assertIn("Доброе утро", content)
-        self.assertIn("1. 🟡 Сегодня", content)
+        self.assertIn("1. Сегодня", content)
         self.assertIn("Москва: +5", content)
         self.assertIn("Заняться: " + moment.strftime("%d.%m.%Y"), content)
 
