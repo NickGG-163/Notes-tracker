@@ -29,7 +29,7 @@ async def poll_updates(bot, jobs, wakeup):
         for update in updates:
             while True:
                 try:
-                    await jobs.enqueue(update.model_dump(mode="json", exclude_none=True))
+                    await jobs.enqueue(update.model_dump(mode="json", exclude_none=True, exclude_unset=True))
                     break
                 except SQLAlchemyError as error:
                     logger.warning("Update storage temporarily unavailable: %s", type(error).__name__)
