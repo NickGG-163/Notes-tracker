@@ -14,11 +14,15 @@ class InputModel(BaseModel):
 
 
 class ProjectCreate(InputModel):
+    parent_id: UUID | None = None
+    parent_name: str | None = Field(default=None, min_length=1, max_length=160)
     name: str = Field(min_length=1, max_length=160)
     description: str = Field(default="", max_length=5000)
 
 
 class ProjectPatch(InputModel):
+    parent_id: UUID | None = None
+    parent_name: str | None = Field(default=None, min_length=1, max_length=160)
     name: str | None = Field(default=None, min_length=1, max_length=160)
     description: str | None = Field(default=None, max_length=5000)
     expected_version: int | None = None
@@ -58,6 +62,7 @@ class RecordPatch(InputModel):
 class SearchFilter(InputModel):
     kind: RecordKind | None = None
     project_id: UUID | None = None
+    include_subprojects: bool = True
     inbox: bool = False
     query: str = Field(default="", max_length=500)
     status: TaskStatus | Literal["unfinished", "all"] = "unfinished"

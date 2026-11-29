@@ -19,6 +19,7 @@ class ProjectRow(Base):
     __tablename__ = "nt_projects"
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
     name: Mapped[str] = mapped_column(String(160))
+    parent_id: Mapped[UUID | None] = mapped_column(ForeignKey("nt_projects.id"), index=True)
     normalized_name: Mapped[str] = mapped_column(String(160), unique=True)
     description: Mapped[str] = mapped_column(Text, default="")
     version: Mapped[int] = mapped_column(default=1)

@@ -29,6 +29,7 @@ class Project(BaseModel):
     id: UUID
     name: str
     description: str
+    parent_id: UUID | None = None
     version: int
 
 

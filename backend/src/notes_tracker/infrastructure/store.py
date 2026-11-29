@@ -52,7 +52,12 @@ class Store:
         if filters.inbox:
             statement = statement.where(RecordRow.project_id.is_(None))
         elif filters.project_id:
-            statement = statement.where(RecordRow.project_id == filters.project_id)
+            if filters.include_subprojects:
+                descendants = select(ProjectRow.id).where(ProjectRow.id == filters.project_id).cte("descendants", recursive=True)
+                descendants = descendants.union_all(select(ProjectRow.id).join(descendants, ProjectRow.parent_id == descendants.c.id))
+                statement = statement.where(RecordRow.project_id.in_(select(descendants.c.id)))
+            else:
+                statement = statement.where(RecordRow.project_id == filters.project_id)
         if filters.status == "unfinished":
             statement = statement.where(or_(RecordRow.status != "done", RecordRow.kind == "note"))
         elif filters.status != "all":

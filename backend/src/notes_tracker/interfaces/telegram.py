@@ -178,7 +178,7 @@ class TelegramProcessor:
         projects = await self.store.list_projects()
         recent = await self.store.list_records(SearchFilter(status="all", limit=15))
         context = {
-            "projects": [{"id": str(p.id), "name": p.name, "description": p.description[:120]} for p in projects[:30]],
+            "projects": [{"id": str(p.id), "name": p.name, "description": p.description[:120], "parent_id": str(p.parent_id) if p.parent_id else None} for p in projects[:30]],
             "recent_records": [{"id": str(r.id), "title": r.title, "kind": r.kind, "project_id": str(r.project_id) if r.project_id else None} for r in recent],
             "previous_list_ids": previous_ids, "reference_record_id": reference_id,
         }

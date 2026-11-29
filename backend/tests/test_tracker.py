@@ -47,6 +47,21 @@ class TrackerTests(unittest.IsolatedAsyncioTestCase):
         result = await self.tracker.apply(Plan(actions=[Action(op='create_record', record=record)]), str(uuid4()))
         return result['records'][0]
 
+    async def test_project_hierarchy_filters_and_cycle(self):
+        from notes_tracker.application.contracts import ProjectCreate, ProjectPatch
+        async def apply(action):
+            return await self.tracker.apply(Plan(actions=[action]), str(uuid4()))
+        root = (await apply(Action(op="create_project", project=ProjectCreate(name="Работа"))))["projects"][0]
+        child = (await apply(Action(op="create_project", project=ProjectCreate(name="Клиент", parent_id=root["id"]))))["projects"][0]
+        record = await self.create(project_id=child["id"])
+        found = await self.store.list_records(SearchFilter(project_id=root["id"]))
+        self.assertEqual([str(r.id) for r in found], [record["id"]])
+        self.assertEqual(await self.store.list_records(SearchFilter(project_id=root["id"], include_subprojects=False)), [])
+        with self.assertRaises(UserError):
+            await apply(Action(op="update_project", project_id=root["id"], project_changes=ProjectPatch(parent_id=child["id"])))
+        await apply(Action(op="update_project", project_id=child["id"], project_changes=ProjectPatch(parent_id=None)))
+        self.assertEqual(await self.store.list_records(SearchFilter(project_id=root["id"])), [])
+
     async def test_idempotency_and_optional_project(self):
         plan = Plan(actions=[Action(op='create_record', record=RecordCreate(kind='task', title='Тест'))])
         first = await self.tracker.apply(plan, 'one-request')

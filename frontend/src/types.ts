@@ -1,4 +1,5 @@
 export type Project = {
+  parent_id: string | null;
   id: string;
   name: string;
   description: string;

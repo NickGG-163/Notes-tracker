@@ -22,7 +22,7 @@ class Tracker:
     def __init__(self, store: Store):
         self.store = store
 
-    async def _project(self, session, project_id=None, name=None, description=""):
+    async def _project(self, session, project_id=None, name=None, description="", parent_id=None):
         if project_id:
             project = await session.scalar(select(ProjectRow).where(ProjectRow.id == project_id).with_for_update())
             if not project:
@@ -35,11 +35,13 @@ class Tracker:
             raise UserError("Укажи название проекта.")
         existing = await session.scalar(select(ProjectRow).where(ProjectRow.normalized_name == normalized))
         if existing:
+            if parent_id is not None and existing.parent_id != parent_id:
+                raise UserError("Проект с таким названием уже существует в другом разделе. Уточни название.")
             return existing
         # Вложенная транзакция сохраняет основной пакет при гонке создания проекта.
         try:
             async with session.begin_nested():
-                project = ProjectRow(name=" ".join(name.split()), normalized_name=normalized, description=description)
+                project = ProjectRow(name=" ".join(name.split()), normalized_name=normalized, description=description, parent_id=parent_id)
                 session.add(project)
                 await session.flush()
             return project
@@ -100,16 +102,27 @@ class Tracker:
         if action.op == "create_project":
             if action.project is None:
                 raise UserError("Не указаны данные проекта.")
-            row = await self._project(session, name=action.project.name, description=action.project.description)
+            parent = await self._project(session, project_id=action.project.parent_id, name=action.project.parent_name)
+            row = await self._project(session, name=action.project.name, description=action.project.description, parent_id=parent.id if parent else None)
             result["projects"].append(Project.model_validate(row).model_dump(mode="json"))
             return
         if action.op == "update_project":
+            # Serialize hierarchy changes before checking ancestors to prevent concurrent cycles.
+            await session.scalars(select(ProjectRow).order_by(ProjectRow.id).with_for_update())
             row = await self._project(session, project_id=action.project_id)
             if row is None or action.project_changes is None:
                 raise UserError("Выбери проект для изменения.")
             changes = action.project_changes
             if changes.expected_version is not None and changes.expected_version != row.version:
                 raise UserError("Проект уже изменён. Обнови список.")
+            if {"parent_id", "parent_name"} & changes.model_fields_set:
+                parent = await self._project(session, project_id=changes.parent_id, name=changes.parent_name)
+                ancestor = parent
+                while ancestor is not None:
+                    if ancestor.id == row.id:
+                        raise UserError("Проект нельзя вложить в себя или свой подпроект.")
+                    ancestor = await session.get(ProjectRow, ancestor.parent_id) if ancestor.parent_id else None
+                row.parent_id = parent.id if parent else None
             if changes.name is not None:
                 row.name = " ".join(changes.name.split())
                 row.normalized_name = normalized_name(row.name)

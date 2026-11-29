@@ -11,6 +11,18 @@ const statusNames = {
   done: "Выполнена",
 };
 const priorities = { high: "Высокий", medium: "Средний", low: "Низкий" };
+function projectPath(projects: Project[], id: string): string {
+  const names: string[] = [];
+  const seen = new Set<string>();
+  let current = projects.find((p) => p.id === id);
+  while (current && !seen.has(current.id)) {
+    seen.add(current.id);
+    names.unshift(current.name);
+    current = projects.find((p) => p.id === current?.parent_id);
+  }
+  return names.join(" / ");
+}
+
 type View = "task" | "note" | "projects";
 
 function Icon({ name, size = 20 }: { name: string; size?: number }) {
@@ -231,7 +243,7 @@ function App() {
           ? "Сегодня"
           : "Задачи";
   const projectName = (id: string | null) =>
-    projects.find((p) => p.id === id)?.name || "Входящие";
+    (id ? projectPath(projects, id) : "") || "Входящие";
 
   if (!session)
     return (
@@ -314,7 +326,7 @@ function App() {
               }}
             >
               <span className="project-mark" />
-              {p.name}
+              {projectPath(projects, p.id)}
             </button>
           ))}
         </div>
@@ -398,7 +410,7 @@ function App() {
             {projects.map((p) => (
               <article className="project-card" key={p.id}>
                 <Icon name="folder" size={26} />
-                <h2>{p.name}</h2>
+                <h2>{projectPath(projects, p.id)}</h2>
                 <p>{p.description || "Описание пока не добавлено"}</p>
                 <div>
                   <button
@@ -456,7 +468,7 @@ function App() {
                 <option value="inbox">Входящие</option>
                 {projects.map((p) => (
                   <option key={p.id} value={p.id}>
-                    {p.name}
+                    {projectPath(projects, p.id)}
                   </option>
                 ))}
               </select>
@@ -682,6 +694,7 @@ function App() {
       )}
       {projectEditor && (
         <ProjectEditor
+          projects={projects}
           project={projectEditor === "new" ? null : projectEditor}
           error={error}
           busy={busy}
@@ -763,12 +776,14 @@ type Perform = (
 ) => Promise<boolean>;
 
 function ProjectEditor({
+  projects,
   project,
   error,
   busy,
   perform,
   close,
 }: {
+  projects: Project[];
   project: Project | null;
   error: string;
   busy: boolean;
@@ -781,6 +796,7 @@ function ProjectEditor({
     const body = {
       name: data.get("name"),
       description: data.get("description"),
+      parent_id: data.get("parent_id") || null,
       ...(project ? { expected_version: project.version } : {}),
     };
     if (
@@ -813,6 +829,15 @@ function ProjectEditor({
             defaultValue={project?.name}
             autoFocus
           />
+        </label>
+        <label>
+          Родительский проект
+          <select name="parent_id" defaultValue={project?.parent_id || ""}>
+            <option value="">Без родителя</option>
+            {projects.filter((p) => p.id !== project?.id).map((p) => (
+              <option key={p.id} value={p.id}>{projectPath(projects, p.id)}</option>
+            ))}
+          </select>
         </label>
         <label>
           Описание
@@ -993,7 +1018,7 @@ function RecordEditor({
             <option value="">Без проекта · Входящие</option>
             {projects.map((p) => (
               <option key={p.id} value={p.id}>
-                {p.name}
+                {projectPath(projects, p.id)}
               </option>
             ))}
           </select>
